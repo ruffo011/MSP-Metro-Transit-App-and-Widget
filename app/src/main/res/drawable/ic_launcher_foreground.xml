@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simple bus front on the 108dp adaptive-icon canvas (safe zone is the central 66dp). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38,32h32a6,6 0,0 1,6 6v32a4,4 0,0 1,-4 4H36a4,4 0,0 1,-4 -4V38a6,6 0,0 1,6 -6z" />
+    <!-- windshield -->
+    <path
+        android:fillColor="#0053A0"
+        android:pathData="M38,40h32v14H38z" />
+    <!-- headlights -->
+    <path
+        android:fillColor="#FFC20E"
+        android:pathData="M38,62h6v5h-6zM64,62h6v5h-6z" />
+    <!-- wheels -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M37,74h8v5a2,2 0,0 1,-2 2h-4a2,2 0,0 1,-2 -2zM63,74h8v5a2,2 0,0 1,-2 2h-4a2,2 0,0 1,-2 -2z" />
+</vector>
