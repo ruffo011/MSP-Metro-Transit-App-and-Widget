@@ -1,5 +1,3 @@
 <resources>
     <string name="app_name">Metro Transit</string>
-    <string name="widget_name">Departures</string>
-    <string name="widget_description">Next departures for a saved stop</string>
 </resources>

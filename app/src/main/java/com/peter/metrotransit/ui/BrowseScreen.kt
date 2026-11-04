@@ -1,6 +1,7 @@
 package com.peter.metrotransit.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,43 +30,47 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.clickable
 import com.peter.metrotransit.data.Direction
 import com.peter.metrotransit.data.Favorite
-import com.peter.metrotransit.data.FavoritesRepository
 import com.peter.metrotransit.data.NexTripApi
 import com.peter.metrotransit.data.Place
 import com.peter.metrotransit.data.Route
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import java.util.UUID
+import kotlinx.serialization.KSerializer
 
-/** Pick route → direction → stop, or type a stop number, and save it as a favorite. */
+/** Keeps a picked route/direction across navigation, since remember{} state is dropped. */
+private fun <T : Any> jsonSaver(serializer: KSerializer<T>) = Saver<T?, String>(
+    save = { value -> value?.let { NexTripApi.json.encodeToString(serializer, it) } },
+    restore = { NexTripApi.json.decodeFromString(serializer, it) },
+)
+
+/** Pick route → direction → stop, or type a stop number, and open its departures without saving. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddFavoriteScreen(onDone: () -> Unit) {
-    val context = LocalContext.current
-    val repo = remember { FavoritesRepository(context) }
-    val scope = rememberCoroutineScope()
-    var route by remember { mutableStateOf<Route?>(null) }
-    var direction by remember { mutableStateOf<Direction?>(null) }
+fun BrowseScreen(onOpen: (Favorite) -> Unit) {
+    var route by rememberSaveable(stateSaver = jsonSaver(Route.serializer())) { mutableStateOf<Route?>(null) }
+    var direction by rememberSaveable(stateSaver = jsonSaver(Direction.serializer())) {
+        mutableStateOf<Direction?>(null)
+    }
 
     val goBack: () -> Unit = {
         when {
             direction != null -> direction = null
             route != null -> route = null
-            else -> onDone()
         }
     }
     BackHandler(enabled = route != null, onBack = goBack)
 
     Scaffold(
+        contentWindowInsets = NoInsets,
         topBar = {
             TopAppBar(
                 title = {
@@ -73,15 +78,17 @@ fun AddFavoriteScreen(onDone: () -> Unit) {
                     val d = direction
                     Text(
                         when {
-                            r == null -> "Add a stop"
+                            r == null -> "Browse"
                             d == null -> shortName(r)
                             else -> "${shortName(r)} · ${d.name}"
                         },
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = goBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    if (route != null) {
+                        IconButton(onClick = goBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
             )
@@ -100,24 +107,20 @@ fun AddFavoriteScreen(onDone: () -> Unit) {
                     onStopNumber = { stopId ->
                         val result = NexTripApi.departures(stopId)
                         val name = result.stops.firstOrNull()?.description ?: "Stop"
-                        repo.add(Favorite(UUID.randomUUID().toString(), "$name (#$stopId)", stopId = stopId))
-                        onDone()
+                        onOpen(Favorite(id = "", label = "$name (#$stopId)", stopId = stopId))
                     },
                 )
                 d == null -> DirectionPicker(r, onDirection = { direction = it })
                 else -> PlacePicker(r, d, onPlace = { place ->
-                    scope.launch {
-                        repo.add(
-                            Favorite(
-                                id = UUID.randomUUID().toString(),
-                                label = "${shortName(r)} ${d.name} · ${place.description}",
-                                routeId = r.routeId,
-                                directionId = d.id,
-                                placeCode = place.code,
-                            ),
-                        )
-                        onDone()
-                    }
+                    onOpen(
+                        Favorite(
+                            id = "",
+                            label = "${shortName(r)} ${d.name} · ${place.description}",
+                            routeId = r.routeId,
+                            directionId = d.id,
+                            placeCode = place.code,
+                        ),
+                    )
                 })
             }
         }
@@ -129,10 +132,10 @@ private fun shortName(route: Route) = route.label.removePrefix("METRO ")
 @Composable
 private fun RoutePicker(onRoute: (Route) -> Unit, onStopNumber: suspend (Int) -> Unit) {
     val scope = rememberCoroutineScope()
-    var stopText by remember { mutableStateOf("") }
+    var stopText by rememberSaveable { mutableStateOf("") }
     var stopError by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    var looking by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
 
     Row(
         Modifier
@@ -152,10 +155,10 @@ private fun RoutePicker(onRoute: (Route) -> Unit, onStopNumber: suspend (Int) ->
             modifier = Modifier.weight(1f),
         )
         Button(
-            enabled = stopText.isNotEmpty() && !saving,
+            enabled = stopText.isNotEmpty() && !looking,
             onClick = {
                 scope.launch {
-                    saving = true
+                    looking = true
                     try {
                         onStopNumber(stopText.toInt())
                     } catch (e: CancellationException) {
@@ -163,11 +166,11 @@ private fun RoutePicker(onRoute: (Route) -> Unit, onStopNumber: suspend (Int) ->
                     } catch (e: Exception) {
                         stopError = "Stop not found"
                     } finally {
-                        saving = false
+                        looking = false
                     }
                 }
             },
-        ) { Text("Add") }
+        ) { Text("Go") }
     }
     HorizontalDivider()
     OutlinedTextField(

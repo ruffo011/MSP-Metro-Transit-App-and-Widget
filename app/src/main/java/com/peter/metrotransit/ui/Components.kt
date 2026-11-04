@@ -1,7 +1,11 @@
 package com.peter.metrotransit.ui
 
 import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,13 +63,24 @@ fun MetroTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
 
+/** Inner screens sit inside MainActivity's Scaffold, which already handles the bottom insets. */
+val NoInsets = WindowInsets(0, 0, 0, 0)
+
 /** One departure: route badge, destination, and time (with a dot when it's a live GPS time). */
 @Composable
-fun DepartureRow(departure: Departure, modifier: Modifier = Modifier) {
+fun DepartureRow(
+    departure: Departure,
+    modifier: Modifier = Modifier,
+    tracked: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
+            .clip(MaterialTheme.shapes.small)
+            .then(if (tracked) Modifier.background(MaterialTheme.colorScheme.tertiaryContainer) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 6.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

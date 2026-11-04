@@ -44,6 +44,7 @@ data class Alert(
 data class Departure(
     /** True when the time comes from live vehicle tracking, false when it's the schedule. */
     val actual: Boolean = false,
+    @SerialName("trip_id") val tripId: String = "",
     @SerialName("departure_text") val departureText: String = "",
     /** Unix epoch seconds. */
     @SerialName("departure_time") val departureTime: Long = 0,
@@ -64,4 +65,7 @@ data class Favorite(
     val directionId: Int? = null,
     val placeCode: String? = null,
     val stopId: Int? = null,
-)
+) {
+    fun sameStop(other: Favorite) = routeId == other.routeId && directionId == other.directionId &&
+        placeCode == other.placeCode && stopId == other.stopId
+}

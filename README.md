@@ -1,12 +1,17 @@
 # MSP Metro Transit App and Widget
 
-A lightweight Android app and home-screen widget for real-time Metro Transit (Minneapolis–St. Paul) departures, built on the public [NexTrip v2 API](https://svc.metrotransit.org/swagger/index.html). The API needs no key.
+A lightweight Android app for real-time Metro Transit (Minneapolis–St. Paul) departures, built on the public [NexTrip v2 API](https://svc.metrotransit.org/swagger/index.html). The API needs no key.
 
 ## Features
-- **Saved stops**: browse line → direction → stop, or type the stop number shown on the sign. You can rename or delete saved stops.
-- **Live times**: a `●` marks a time from live GPS tracking. Times without it are scheduled. Open screens refresh every 30 s, and you can pull down to refresh.
+- **Browse**: pick line → direction → stop, or type the stop number shown on the sign, to see departures without saving anything. Tap ♡ to save the stop.
+- **Saved**: your saved stops, each showing its next 3 departures. You can pull down to refresh, and rename or delete a stop from its ⋮ menu.
+- **Live times**: a `●` marks a time from live GPS tracking. Times without it are scheduled. Open screens refresh every 30 s.
 - **Service alerts** appear on a stop's detail screen.
-- **Widget**: each widget shows one saved stop, with its next departures as clock times. Tap `↻` to refresh. The widget also refreshes in the background about every 15 minutes, which is the shortest interval Android allows. Tap the title to open the app. To switch a widget to another stop, long-press it and choose reconfigure.
+- **Trip tracking**: tap any departure to follow that specific bus or train.
+  - An ongoing notification shows its current time with a countdown, and how far it has moved since you started tracking.
+  - When the time shifts by your chosen amount (1+ min either way, 2+ min, or earlier only), a separate alert buzzes. You also get an alert if the trip disappears from the feed early, which may mean it was cancelled.
+  - Tracking checks every 30 s and stops by itself once the trip departs. You can also stop it from the notification or the in-app banner.
+  - NexTrip doesn't report the original schedule once a trip goes live, so changes are measured from the time shown when you started tracking.
 
 ## Build
 Requires Android Studio, which provides the JDK and the Android SDK.
@@ -25,5 +30,7 @@ If Gradle can't find the SDK, create `local.properties` with `sdk.dir=C:\\Users\
 
 ## Layout
 - `app/src/main/java/com/peter/metrotransit/data`: NexTrip client, models, and the DataStore-backed favorites store
-- `.../ui`: Compose screens (favorites, add stop, departures)
-- `.../widget`: Glance widget, its config screen, the refresh action, and the WorkManager job
+- `.../ui`: Compose screens (Saved, Browse, departures), the track dialog and the tracking banner
+- `.../tracking`: the foreground service that polls a tracked trip, its notifications, and the pure `evaluate()` change logic (unit tested in `app/src/test`)
+
+Run the unit tests with `.\gradlew.bat testDebugUnitTest`.

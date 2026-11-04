@@ -41,8 +41,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.peter.metrotransit.data.Departure
 import com.peter.metrotransit.data.Favorite
 import com.peter.metrotransit.data.FavoritesRepository
+import com.peter.metrotransit.tracking.TripTracker
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
@@ -55,12 +57,15 @@ fun FavoritesScreen(onAdd: () -> Unit, onOpen: (String) -> Unit) {
     val context = LocalContext.current
     val repo = remember { FavoritesRepository(context) }
     val favorites by repo.favorites.collectAsStateWithLifecycle(initialValue = null)
+    val tracked by TripTracker.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Favorite?>(null) }
+    var trackTarget by remember { mutableStateOf<TrackTarget?>(null) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Metro Transit") }) },
+        contentWindowInsets = NoInsets,
+        topBar = { TopAppBar(title = { Text("Saved stops") }) },
         floatingActionButton = {
             FloatingActionButton(onClick = onAdd) { Icon(Icons.Default.Add, contentDescription = "Add stop") }
         },
@@ -75,7 +80,7 @@ fun FavoritesScreen(onAdd: () -> Unit, onOpen: (String) -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "No saved stops yet.\nTap + to pick a line and stop.",
+                    "No saved stops yet.\nFind one in Browse, then tap ♡ to save it.",
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -106,6 +111,8 @@ fun FavoritesScreen(onAdd: () -> Unit, onOpen: (String) -> Unit) {
                     FavoriteCard(
                         favorite = fav,
                         loader = loader,
+                        trackedTripId = tracked?.tripId,
+                        onTrack = { departure, stopName -> trackTarget = TrackTarget(departure, fav, stopName) },
                         onOpen = { onOpen(fav.id) },
                         onRename = { renaming = fav },
                         onDelete = { scope.launch { repo.remove(fav.id) } },
@@ -114,6 +121,8 @@ fun FavoritesScreen(onAdd: () -> Unit, onOpen: (String) -> Unit) {
             }
         }
     }
+
+    trackTarget?.let { TrackTripDialog(it, onDismiss = { trackTarget = null }) }
 
     renaming?.let { fav ->
         var text by remember(fav.id) { mutableStateOf(fav.label) }
@@ -139,6 +148,8 @@ fun FavoritesScreen(onAdd: () -> Unit, onOpen: (String) -> Unit) {
 private fun FavoriteCard(
     favorite: Favorite,
     loader: DeparturesLoader,
+    trackedTripId: String?,
+    onTrack: (Departure, String) -> Unit,
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -170,7 +181,16 @@ private fun FavoriteCard(
                     result == null -> Text("Loading…", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     result.departures.isEmpty() ->
                         Text("No upcoming departures", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else -> result.departures.take(PREVIEW_COUNT).forEach { DepartureRow(it) }
+                    else -> {
+                        val stopName = result.stops.firstOrNull()?.description ?: favorite.label
+                        result.departures.take(PREVIEW_COUNT).forEach { d ->
+                            DepartureRow(
+                                d,
+                                tracked = d.tripId.isNotEmpty() && d.tripId == trackedTripId,
+                                onClick = { onTrack(d, stopName) },
+                            )
+                        }
+                    }
                 }
             }
         }
