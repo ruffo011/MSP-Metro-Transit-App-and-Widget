@@ -40,8 +40,8 @@ import androidx.compose.ui.unit.dp
 import com.peter.metrotransit.data.Direction
 import com.peter.metrotransit.data.Favorite
 import com.peter.metrotransit.data.NexTripApi
-import com.peter.metrotransit.data.Place
 import com.peter.metrotransit.data.Route
+import com.peter.metrotransit.data.ScheduleApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
@@ -111,17 +111,7 @@ fun BrowseScreen(onOpen: (Favorite) -> Unit) {
                     },
                 )
                 d == null -> DirectionPicker(r, onDirection = { direction = it })
-                else -> PlacePicker(r, d, onPlace = { place ->
-                    onOpen(
-                        Favorite(
-                            id = "",
-                            label = "${shortName(r)} ${d.name} · ${place.description}",
-                            routeId = r.routeId,
-                            directionId = d.id,
-                            placeCode = place.code,
-                        ),
-                    )
-                })
+                else -> StopPicker(r, d, onStop = onOpen)
             }
         }
     }
@@ -199,12 +189,44 @@ private fun DirectionPicker(route: Route, onDirection: (Direction) -> Unit) {
     LoadableContent(directions) { PickerList(it, label = { d -> d.name }, onClick = onDirection) }
 }
 
+private class StopChoice(val name: String, val stop: Favorite)
+
+/** Every stop from the Schedule API, or NexTrip's timepoint stops if that fails. */
 @Composable
-private fun PlacePicker(route: Route, direction: Direction, onPlace: (Place) -> Unit) {
-    val places = rememberLoadable(route.routeId to direction.id) {
-        NexTripApi.places(route.routeId, direction.id)
+private fun StopPicker(route: Route, direction: Direction, onStop: (Favorite) -> Unit) {
+    val prefix = "${shortName(route)} ${direction.name} · "
+    val stops = rememberLoadable(route.routeId to direction.id) {
+        try {
+            ScheduleApi.stops(route.routeId, direction.id).map { s ->
+                StopChoice(
+                    s.name,
+                    Favorite(
+                        id = "",
+                        label = prefix + s.name,
+                        routeId = route.routeId,
+                        directionId = direction.id,
+                        stopId = s.stopId,
+                    ),
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            NexTripApi.places(route.routeId, direction.id).map { p ->
+                StopChoice(
+                    p.description,
+                    Favorite(
+                        id = "",
+                        label = prefix + p.description,
+                        routeId = route.routeId,
+                        directionId = direction.id,
+                        placeCode = p.code,
+                    ),
+                )
+            }
+        }
     }
-    LoadableContent(places) { PickerList(it, label = { p -> p.description }, onClick = onPlace) }
+    LoadableContent(stops) { PickerList(it, label = { s -> s.name }, onClick = { s -> onStop(s.stop) }) }
 }
 
 @Composable

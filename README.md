@@ -3,7 +3,7 @@
 A lightweight Android app for real-time Metro Transit (Minneapolis–St. Paul) departures, built on the public [NexTrip v2 API](https://svc.metrotransit.org/swagger/index.html). The API needs no key.
 
 ## Features
-- **Browse**: pick line → direction → stop, or type the stop number shown on the sign, to see departures without saving anything. Tap ♡ to save the stop.
+- **Browse**: pick line → direction → stop (every stop, from the Schedule API, since NexTrip only lists timepoints), or type the stop number shown on the sign, to see departures without saving anything. Tap ♡ to save the stop.
 - **Saved**: your saved stops, each showing its next 3 departures. You can pull down to refresh, and rename or delete a stop from its ⋮ menu.
 - **Live times**: a `●` marks a time from live GPS tracking. Times without it are scheduled. Open screens refresh every 30 s.
 - **Service alerts** appear on a stop's detail screen.
