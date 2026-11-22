@@ -27,6 +27,24 @@ class TripTrackerService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var pollJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private lateinit var settings: TrackingSettings
+
+    // What the ongoing notification currently shows.
+    private var trip: TrackedTrip? = null
+    private var problem: String? = null
+    private var chipMode = ChipMode.COUNTDOWN
+
+    override fun onCreate() {
+        super.onCreate()
+        settings = TrackingSettings(this)
+        // Re-render whenever the chip setting changes, from the app or the notification action.
+        scope.launch {
+            settings.chipMode.collect {
+                chipMode = it
+                render()
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -35,6 +53,18 @@ class TripTrackerService : Service() {
             finish()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_SET_CHIP) {
+            intent.getStringExtra(EXTRA_CHIP)?.let { name ->
+                runCatching { ChipMode.valueOf(name) }.getOrNull()?.let { scope.launch { settings.setChipMode(it) } }
+            }
+            // Only reachable from our own notification; if no trip is running there's nothing to show.
+            if (trip == null) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            // The latest return value decides restart behaviour, so keep the tracking one.
+            return START_REDELIVER_INTENT
+        }
         val trip = intent?.getStringExtra(EXTRA_TRIP)
             ?.let { runCatching { NexTripApi.json.decodeFromString(TrackedTrip.serializer(), it) }.getOrNull() }
         if (trip == null) {
@@ -42,12 +72,21 @@ class TripTrackerService : Service() {
             return START_NOT_STICKY
         }
 
+        intent.getStringExtra(EXTRA_CHIP)?.let { name ->
+            runCatching { ChipMode.valueOf(name) }.getOrNull()?.let { chipMode = it }
+        }
+        // Remember the choices for next time (the collector above also re-renders on the chip change).
+        val chosenChip = chipMode
+        scope.launch {
+            settings.setAlertMode(trip.alertMode)
+            settings.setChipMode(chosenChip)
+        }
         Notifications.ensureChannels(this)
         try {
             ServiceCompat.startForeground(
                 this,
                 Notifications.ID_ONGOING,
-                Notifications.ongoing(this, trip),
+                Notifications.ongoing(this, trip, chipMode),
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 } else {
@@ -59,6 +98,8 @@ class TripTrackerService : Service() {
             finish()
             return START_NOT_STICKY
         }
+        this.trip = trip
+        problem = null
         TripTracker.publish(trip)
         acquireWakeLock()
         pollJob?.cancel()
@@ -69,7 +110,6 @@ class TripTrackerService : Service() {
 
     private suspend fun poll(initial: TrackedTrip) {
         var trip = initial
-        val manager = getSystemService(NotificationManager::class.java)
         while (scope.isActive) {
             val now = System.currentTimeMillis() / 1000
             if (now - trip.startedAt > MAX_TRACKING_SEC) {
@@ -87,13 +127,13 @@ class TripTrackerService : Service() {
 
             if (departures == null) {
                 // A network failure isn't evidence the trip vanished; just say so and retry.
-                manager.notify(
-                    Notifications.ID_ONGOING,
-                    Notifications.ongoing(this, trip, problem = "Can't reach Metro Transit, retrying…"),
-                )
+                problem = "Can't reach Metro Transit, retrying…"
+                render()
             } else {
                 val (next, outcome) = evaluate(trip, departures.find { it.tripId == trip.tripId }, now)
                 trip = next
+                this.trip = trip
+                problem = null
                 TripTracker.publish(trip)
                 when (outcome) {
                     Outcome.Departed -> {
@@ -105,10 +145,16 @@ class TripTrackerService : Service() {
                     Outcome.MaybeCancelled -> Notifications.maybeCancelled(this, trip)
                     Outcome.Update -> Unit
                 }
-                manager.notify(Notifications.ID_ONGOING, Notifications.ongoing(this, trip))
+                render()
             }
             delay(POLL_MS)
         }
+    }
+
+    private fun render() {
+        val trip = trip ?: return
+        getSystemService(NotificationManager::class.java)
+            .notify(Notifications.ID_ONGOING, Notifications.ongoing(this, trip, chipMode, problem))
     }
 
     private fun acquireWakeLock() {
@@ -120,6 +166,7 @@ class TripTrackerService : Service() {
 
     private fun finish() {
         pollJob?.cancel()
+        trip = null
         TripTracker.publish(null)
         wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
@@ -137,6 +184,8 @@ class TripTrackerService : Service() {
     companion object {
         const val EXTRA_TRIP = "trip"
         const val ACTION_STOP = "com.peter.metrotransit.STOP_TRACKING"
+        const val ACTION_SET_CHIP = "com.peter.metrotransit.SET_CHIP"
+        const val EXTRA_CHIP = "chip"
         private const val POLL_MS = 30_000L
         private const val MAX_TRACKING_SEC = 3 * 60 * 60L
     }

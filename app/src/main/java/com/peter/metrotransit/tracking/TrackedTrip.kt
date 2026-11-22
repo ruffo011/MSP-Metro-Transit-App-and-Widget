@@ -27,6 +27,12 @@ enum class AlertMode(val label: String) {
     EARLIER_ONLY("Only when it gets 1+ min earlier"),
 }
 
+/** What the status-bar chip (Android 16 Live Update) shows while tracking. */
+enum class ChipMode(val label: String) {
+    COUNTDOWN("Time until it arrives"),
+    ARRIVAL_TIME("Arrival time"),
+}
+
 /** One bus/train trip being followed at one stop. Times are Unix epoch seconds. */
 @Serializable
 data class TrackedTrip(
@@ -107,7 +113,14 @@ object TripTracker {
         _state.value = trip
     }
 
-    fun start(context: Context, departure: Departure, stop: Favorite, stopName: String, mode: AlertMode) {
+    fun start(
+        context: Context,
+        departure: Departure,
+        stop: Favorite,
+        stopName: String,
+        mode: AlertMode,
+        chipMode: ChipMode,
+    ) {
         val trip = TrackedTrip(
             tripId = departure.tripId,
             stop = stop,
@@ -124,6 +137,7 @@ object TripTracker {
         publish(trip)
         val intent = Intent(context, TripTrackerService::class.java)
             .putExtra(TripTrackerService.EXTRA_TRIP, NexTripApi.json.encodeToString(TrackedTrip.serializer(), trip))
+            .putExtra(TripTrackerService.EXTRA_CHIP, chipMode.name)
         ContextCompat.startForegroundService(context, intent)
     }
 
@@ -138,12 +152,21 @@ private val Context.settingsStore by preferencesDataStore("settings")
 class TrackingSettings(context: Context) {
     private val store = context.applicationContext.settingsStore
     private val key = stringPreferencesKey("alert_mode")
+    private val chipKey = stringPreferencesKey("chip_mode")
 
     val alertMode: Flow<AlertMode> = store.data.map { prefs ->
         prefs[key]?.let { runCatching { AlertMode.valueOf(it) }.getOrNull() } ?: AlertMode.ONE_MIN
     }
 
+    val chipMode: Flow<ChipMode> = store.data.map { prefs ->
+        prefs[chipKey]?.let { runCatching { ChipMode.valueOf(it) }.getOrNull() } ?: ChipMode.COUNTDOWN
+    }
+
     suspend fun setAlertMode(mode: AlertMode) {
         store.edit { it[key] = mode.name }
+    }
+
+    suspend fun setChipMode(mode: ChipMode) {
+        store.edit { it[chipKey] = mode.name }
     }
 }

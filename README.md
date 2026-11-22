@@ -10,6 +10,7 @@ A lightweight Android app for real-time Metro Transit (Minneapolis–St. Paul) d
 - **Trip tracking**: tap any departure to follow that specific bus or train.
   - An ongoing notification shows its current time with a countdown, and how far it has moved since you started tracking.
   - When the time shifts by your chosen amount (1+ min either way, 2+ min, or earlier only), a separate alert buzzes. You also get an alert if the trip disappears from the feed early, which may mean it was cancelled.
+  - On Android 16+, a status bar chip shows the time until it arrives or its arrival time (choose in the track dialog or switch from the notification).
   - Tracking checks every 30 s and stops by itself once the trip departs. You can also stop it from the notification or the in-app banner.
   - NexTrip doesn't report the original schedule once a trip goes live, so changes are measured from the time shown when you started tracking.
 

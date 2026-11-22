@@ -36,9 +36,21 @@ object Notifications {
         )
     }
 
-    fun ongoing(context: Context, trip: TrackedTrip, problem: String? = null): Notification {
+    fun ongoing(
+        context: Context,
+        trip: TrackedTrip,
+        chipMode: ChipMode = ChipMode.COUNTDOWN,
+        problem: String? = null,
+    ): Notification {
         val timeFormat = DateFormat.getTimeFormat(context)
+        val other = ChipMode.entries.first { it != chipMode }
         return NotificationCompat.Builder(context, CHANNEL_TRACKING)
+            // Android 16+ shows promoted ongoing notifications as a chip in the status bar.
+            .setRequestPromotedOngoing(true)
+            // Without short text, the chip shows the countdown chronometer below, ticking each second.
+            .setShortCriticalText(
+                if (chipMode == ChipMode.ARRIVAL_TIME) timeFormat.format(Date(trip.lastTime * 1000)) else null,
+            )
             .setSmallIcon(R.drawable.ic_stat_transit)
             .setContentTitle("${trip.route} → ${trip.destination}")
             .setContentText(problem ?: trip.statusLine(timeFormat))
@@ -52,6 +64,7 @@ object Notifications {
             .setChronometerCountDown(true)
             .setContentIntent(openApp(context))
             .addAction(0, "Stop tracking", stopIntent(context))
+            .addAction(0, "Chip: ${other.label.lowercase()}", chipIntent(context, other))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }
@@ -113,5 +126,13 @@ object Notifications {
         context, 1,
         Intent(context, TripTrackerService::class.java).setAction(TripTrackerService.ACTION_STOP),
         PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    private fun chipIntent(context: Context, mode: ChipMode): PendingIntent = PendingIntent.getService(
+        context, 2,
+        Intent(context, TripTrackerService::class.java)
+            .setAction(TripTrackerService.ACTION_SET_CHIP)
+            .putExtra(TripTrackerService.EXTRA_CHIP, mode.name),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 }

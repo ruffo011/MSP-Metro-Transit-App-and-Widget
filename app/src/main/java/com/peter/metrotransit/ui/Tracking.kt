@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.AlertDialog
@@ -26,7 +28,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,11 +40,11 @@ import androidx.core.content.ContextCompat
 import com.peter.metrotransit.data.Departure
 import com.peter.metrotransit.data.Favorite
 import com.peter.metrotransit.tracking.AlertMode
+import com.peter.metrotransit.tracking.ChipMode
 import com.peter.metrotransit.tracking.TrackedTrip
 import com.peter.metrotransit.tracking.TrackingSettings
 import com.peter.metrotransit.tracking.TripTracker
 import com.peter.metrotransit.tracking.statusLine
-import kotlinx.coroutines.launch
 
 /** A departure the user tapped, with the stop it was shown for. */
 data class TrackTarget(val departure: Departure, val stop: Favorite, val stopName: String)
@@ -55,12 +56,14 @@ fun TrackTripDialog(target: TrackTarget, onDismiss: () -> Unit) {
     val savedMode by settings.alertMode.collectAsState(initial = null)
     var chosen by remember { mutableStateOf<AlertMode?>(null) }
     val mode = chosen ?: savedMode ?: AlertMode.ONE_MIN
-    val scope = rememberCoroutineScope()
+    val savedChip by settings.chipMode.collectAsState(initial = null)
+    var chosenChip by remember { mutableStateOf<ChipMode?>(null) }
+    val chip = chosenChip ?: savedChip ?: ChipMode.COUNTDOWN
     val d = target.departure
 
     val start = {
-        scope.launch { settings.setAlertMode(mode) }
-        TripTracker.start(context, d, target.stop, target.stopName, mode)
+        // The service saves both choices; this dialog's scope ends as soon as it closes.
+        TripTracker.start(context, d, target.stop, target.stopName, mode, chip)
         onDismiss()
     }
     // Tracking still runs without permission, but the notifications would be hidden.
@@ -71,7 +74,7 @@ fun TrackTripDialog(target: TrackTarget, onDismiss: () -> Unit) {
         icon = { Icon(Icons.Default.Notifications, contentDescription = null) },
         title = { Text("Track ${d.routeShortName} to ${d.description}?") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text("${d.departureText} at ${target.stopName}")
                 Text(
                     "Alert me when the time changes by:",
@@ -79,15 +82,15 @@ fun TrackTripDialog(target: TrackTarget, onDismiss: () -> Unit) {
                     modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
                 )
                 AlertMode.entries.forEach { option ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(selected = option == mode, role = Role.RadioButton) { chosen = option },
-                    ) {
-                        RadioButton(selected = option == mode, onClick = null)
-                        Text(option.label, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp))
-                    }
+                    RadioRow(option.label, selected = option == mode) { chosen = option }
+                }
+                Text(
+                    "Status bar chip shows:",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                )
+                ChipMode.entries.forEach { option ->
+                    RadioRow(option.label, selected = option == chip) { chosenChip = option }
                 }
             }
         },
@@ -104,6 +107,19 @@ fun TrackTripDialog(target: TrackTarget, onDismiss: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun RadioRow(label: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(label, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp))
+    }
 }
 
 /** Shown above the tab bar while a trip is being tracked. */
